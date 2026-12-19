@@ -16,7 +16,7 @@
     .hidden{display:none!important}.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
     .person{border:1px solid #dce8e2;border-radius:14px;padding:16px;text-align:center}.person h2{font-size:20px}
     .qr{display:flex;justify-content:center;min-height:210px;align-items:center;margin:10px 0}.hint{color:#60736b;font-size:14px;line-height:1.5}
-    #reader{width:100%;max-width:480px;margin:14px auto}.status{padding:14px;border-radius:12px;background:#edf4f0;margin-top:12px;font-weight:700}
+    #reader{width:100%;max-width:480px;margin:14px auto}#faceVideo{width:100%;max-width:480px;display:block;margin:14px auto;border-radius:14px;background:#17231f}#faceCanvas{display:none}.status{padding:14px;border-radius:12px;background:#edf4f0;margin-top:12px;font-weight:700}
     .ok{background:#e1f5e9;color:#17633b}.bad{background:#fff0e8;color:#963c1e}input{width:100%;padding:12px;border:1px solid #cbd9d1;border-radius:10px;font-size:16px;margin:8px 0 14px}
     footer{text-align:center;color:#718078;font-size:12px;padding:24px}
   </style>
@@ -27,6 +27,7 @@
   <nav class="tabs">
     <button id="showQr">QR-kód megjelenítése</button>
     <button class="secondary" id="showScan">QR-kód beolvasása</button>
+    <button class="secondary" id="showFace">Arc érzékelése</button>
     <button class="secondary" id="showAdmin">Adminisztráció</button>
   </nav>
   <section class="panel" id="qrPanel">
@@ -46,6 +47,15 @@
     <button id="startScan">Kamera indítása</button>
     <button class="secondary" id="stopScan">Kamera leállítása</button>
     <p class="hint">A hangos köszöntés azon a készüléken szólal meg, amelyikkel beolvasod a QR-kódot. A böngésző kérheti a kamera engedélyezését.</p>
+  </section>
+  <section class="panel hidden" id="facePanel">
+    <h2>Arc érzékelése</h2>
+    <p class="hint">Ez a mód azt érzékeli, ha valaki a kamera elé áll. Nem azonosítja a személyt, nem készít arcmintát, és nem ment képet.</p>
+    <video id="faceVideo" autoplay playsinline muted></video>
+    <canvas id="faceCanvas"></canvas>
+    <div class="status" id="faceStatus">Nyomd meg az indítást az arc érzékeléséhez.</div>
+    <button id="startFace">Arcérzékelés indítása</button>
+    <button class="secondary" id="stopFace">Kamera leállítása</button>
   </section>
   <section class="panel hidden" id="adminPanel">
     <h2>Adminisztráció</h2>
@@ -67,6 +77,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js"></script>
 <script>
 const SUPABASE_URL = "https://bjbwfcbalowhwizmwdmd.supabase.co";
 const SUPABASE_KEY = "sb_publishable_LmcgVF3CoZZOhI47ToJebg_KbnssH5v";
@@ -75,14 +86,17 @@ const SUPABASE_KEY = "sb_publishable_LmcgVF3CoZZOhI47ToJebg_KbnssH5v";
 const qrPanel=document.getElementById("qrPanel");
 const scanPanel=document.getElementById("scanPanel");
 const adminPanel=document.getElementById("adminPanel");
-const hidePanels=()=>{qrPanel.classList.add("hidden");scanPanel.classList.add("hidden");adminPanel.classList.add("hidden");};
+const facePanel=document.getElementById("facePanel");
+const hidePanels=()=>{qrPanel.classList.add("hidden");scanPanel.classList.add("hidden");adminPanel.classList.add("hidden");facePanel.classList.add("hidden");};
 let scanner=null;
 async function stopCamera(){
   if(scanner && scanner.isScanning){try{await scanner.stop();}catch(e){}}
+  await stopFaceCamera();
 }
 document.getElementById("showAdmin").onclick=()=>{hidePanels();adminPanel.classList.remove("hidden");stopCamera();};
 document.getElementById("showQr").onclick=()=>{hidePanels();qrPanel.classList.remove("hidden");stopCamera();};
-document.getElementById("showScan").onclick=()=>{hidePanels();scanPanel.classList.remove("hidden");};
+document.getElementById("showScan").onclick=()=>{hidePanels();scanPanel.classList.remove("hidden");stopCamera();};
+document.getElementById("showFace").onclick=()=>{hidePanels();facePanel.classList.remove("hidden");stopCamera();};
 
 let db=null;
 try {
@@ -156,6 +170,63 @@ async function startCamera(){
 }
 document.getElementById("startScan").onclick=startCamera;
 document.getElementById("stopScan").onclick=stopCamera;
+
+
+const faceVideo=document.getElementById("faceVideo");
+const faceCanvas=document.getElementById("faceCanvas");
+const faceStatus=document.getElementById("faceStatus");
+let faceStream=null, faceDetector=null, faceRunning=false, faceWasDetected=false, faceLoopBusy=false;
+function faceMessage(message,good){
+  faceStatus.textContent=message;
+  faceStatus.className="status "+(good===true?"ok":good===false?"bad":"");
+}
+async function stopFaceCamera(){
+  faceRunning=false;
+  if(faceStream){faceStream.getTracks().forEach(track=>track.stop());faceStream=null;}
+  faceVideo.srcObject=null;
+  if(faceDetector){try{await faceDetector.close();}catch(e){} faceDetector=null;}
+  faceWasDetected=false;
+}
+async function startFaceCamera(){
+  if(!window.isSecureContext){faceMessage("A kamera HTTPS-kapcsolatot igényel. Nyisd meg a GitHub Pages webcímet.",false);return;}
+  if(typeof window.FaceDetection!=="function"){faceMessage("Az arcérzékelő könyvtár nem töltődött be. Ellenőrizd az internetkapcsolatot, majd frissíts.",false);return;}
+  try{
+    await stopFaceCamera();
+    faceMessage("Kamera indítása...",null);
+    faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+    faceVideo.srcObject=faceStream;
+    await faceVideo.play();
+    faceDetector=new FaceDetection({locateFile:(file)=>"https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/"+file});
+    faceDetector.setOptions({model:"short",minDetectionConfidence:0.65});
+    faceDetector.onResults(results=>{
+      const found=!!(results.detections && results.detections.length);
+      if(found && !faceWasDetected){
+        faceMessage("Arc érzékelve. A rendszer nem azonosítja, ki áll a kamera előtt.",true);
+        say("Arcot érzékeltem. Kérlek, használd a QR-kódos belépést.");
+      }else if(!found && faceWasDetected){
+        faceMessage("Nem látható arc. Állj a kamera elé.",null);
+      }
+      faceWasDetected=found;
+    });
+    faceRunning=true;
+    faceMessage("Arcérzékelés aktív. Állj a kamera elé.",true);
+    const detect=async()=>{
+      if(!faceRunning || faceLoopBusy)return;
+      faceLoopBusy=true;
+      try{if(faceVideo.readyState>=2)await faceDetector.send({image:faceVideo});}
+      catch(e){console.error("Arcérzékelési hiba:",e);}
+      faceLoopBusy=false;
+      if(faceRunning)requestAnimationFrame(detect);
+    };
+    requestAnimationFrame(detect);
+  }catch(e){
+    console.error(e);
+    await stopFaceCamera();
+    faceMessage("Nem sikerült elindítani a kamerát. Engedélyezd a kamera használatát a böngészőben.",false);
+  }
+}
+document.getElementById("startFace").onclick=startFaceCamera;
+document.getElementById("stopFace").onclick=async()=>{await stopFaceCamera();faceMessage("A kamera leállt.",null);};
 
 const adminStatus=document.getElementById("adminStatus");
 document.getElementById("adminLoginButton").onclick=async()=>{
