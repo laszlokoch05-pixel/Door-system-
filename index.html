@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123c32">
+  <title>Koch Beléptető</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    :root{font-family:Arial,sans-serif;color:#17231f;background:#f3f7f5}
+    *{box-sizing:border-box}body{margin:0}header{background:#123c32;color:white;padding:22px 16px;text-align:center}
+    h1{margin:0;font-size:26px}header p{margin:7px 0 0;color:#d7e9e1}
+    main{max-width:760px;margin:22px auto;padding:0 14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+    button{border:0;border-radius:12px;padding:12px 16px;background:#176b52;color:white;font-weight:700;font-size:15px;cursor:pointer}
+    button.secondary{background:#e0ebe6;color:#164b3c}.panel{background:white;border-radius:18px;padding:20px;box-shadow:0 4px 18px #123c3210}
+    .hidden{display:none!important}.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+    .person{border:1px solid #dce8e2;border-radius:14px;padding:16px;text-align:center}.person h2{font-size:20px}
+    .qr{display:flex;justify-content:center;min-height:210px;align-items:center;margin:10px 0}.hint{color:#60736b;font-size:14px;line-height:1.5}
+    #reader{width:100%;max-width:480px;margin:14px auto}.status{padding:14px;border-radius:12px;background:#edf4f0;margin-top:12px;font-weight:700}
+    .ok{background:#e1f5e9;color:#17633b}.bad{background:#fff0e8;color:#963c1e}input{width:100%;padding:12px;border:1px solid #cbd9d1;border-radius:10px;font-size:16px;margin:8px 0 14px}
+    footer{text-align:center;color:#718078;font-size:12px;padding:24px}
+  </style>
+</head>
+<body>
+<header><h1>Koch Beléptető</h1><p>QR-kódos beléptetés</p></header>
+<main>
+  <nav class="tabs">
+    <button id="showQr">QR-kód megjelenítése</button>
+    <button class="secondary" id="showScan">QR-kód beolvasása</button>
+  </nav>
+  <section class="panel" id="qrPanel">
+    <h2>Állandó belépőkód</h2>
+    <p class="hint">Válaszd ki, kinek a kódját szeretnéd megjeleníteni. A másik készülékkel olvasd be.</p>
+    <div class="people">
+      <article class="person"><h2>Koch Viktor</h2><div class="qr" id="qrViktor"></div><p class="hint">Személyes QR-kód</p></article>
+      <article class="person"><h2>Koch László</h2><div class="qr" id="qrLaszlo"></div><p class="hint">Személyes QR-kód</p></article>
+    </div>
+  </section>
+  <section class="panel hidden" id="scanPanel">
+    <h2>Belépés beolvasása</h2>
+    <label for="device">Készülék neve (nem kötelező)</label>
+    <input id="device" maxlength="60" placeholder="Pl. Bejárati telefon">
+    <div id="reader"></div>
+    <div class="status" id="status">A kamera indításához nyomd meg a „Kamera indítása” gombot.</div>
+    <button id="startScan">Kamera indítása</button>
+    <button class="secondary" id="stopScan">Kamera leállítása</button>
+    <p class="hint">A hangos köszöntés azon a készüléken szólal meg, amelyikkel beolvasod a QR-kódot. A böngésző kérheti a kamera engedélyezését.</p>
+  </section>
+  <section class="panel hidden" id="adminPanel">
+    <h2>Adminisztráció</h2>
+    <p class="hint">Az adminfelületet külön, Koch Lászlóhoz kötött belépéssel védjük. Ez a rész a jogosultság beállítása után kapcsolható be.</p>
+  </section>
+</main>
+<footer>Koch Beléptető · Külön projekt</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://bjbwfcbalowhwizmwdmd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_LmcgVF3CoZZOhI47ToJebg_KbnssH5v";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const codes = {
+  "KOCH-BELEPTETO|v1|Koch Viktor":"Koch Viktor",
+  "KOCH-BELEPTETO|v1|Koch László":"Koch László"
+};
+new QRCode(document.getElementById("qrViktor"),{text:"KOCH-BELEPTETO|v1|Koch Viktor",width:190,height:190});
+new QRCode(document.getElementById("qrLaszlo"),{text:"KOCH-BELEPTETO|v1|Koch László",width:190,height:190});
+const qrPanel=document.getElementById("qrPanel"), scanPanel=document.getElementById("scanPanel");
+document.getElementById("showQr").onclick=()=>{qrPanel.classList.remove("hidden");scanPanel.classList.add("hidden");stopCamera();};
+document.getElementById("showScan").onclick=()=>{scanPanel.classList.remove("hidden");qrPanel.classList.add("hidden");};
+let scanner=null, locked=false;
+const statusBox=document.getElementById("status");
+function say(text){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hu-HU";u.rate=.92;window.speechSynthesis.speak(u);}
+function setStatus(text,good){statusBox.textContent=text;statusBox.className="status "+(good===true?"ok":good===false?"bad":"");}
+async function onScan(decodedText){
+  if(locked)return;
+  const person=codes[decodedText];
+  if(!person){setStatus("Ismeretlen QR-kód. Belépés nem történt.",false);return;}
+  locked=true;
+  try{
+    const {error}=await db.from("entry_logs").insert({person_name:person,device_label:document.getElementById("device").value.trim()||null,success:true});
+    if(error)throw error;
+    setStatus("Sikeres belépés: "+person,true);
+    say("Üdvözöllek, "+person+"!");
+  }catch(e){setStatus("A kód érvényes, de a naplózás nem sikerült. Ellenőrizd az internetkapcsolatot.",false);}
+  setTimeout(()=>{locked=false;},3500);
+}
+async function startCamera(){
+  if(!window.isSecureContext){setStatus("A kamera HTTPS-kapcsolaton működik. Nyisd meg a GitHub Pages webcímet.",false);return;}
+  try{
+    if(!scanner)scanner=new Html5Qrcode("reader");
+    await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:240,height:240}},onScan,()=>{});
+    setStatus("Kamera aktív. Irányítsd a QR-kódra.",true);
+  }catch(e){setStatus("Nem sikerült elindítani a kamerát. Engedélyezd a kamera használatát a böngészőben.",false);}
+}
+async function stopCamera(){if(scanner&&scanner.isScanning){try{await scanner.stop();}catch(e){}}}
+document.getElementById("startScan").onclick=startCamera;
+document.getElementById("stopScan").onclick=stopCamera;
+</script>
+</body></html>
