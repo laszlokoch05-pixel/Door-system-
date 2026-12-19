@@ -33,8 +33,11 @@
     <h2>Állandó belépőkód</h2>
     <p class="hint">Válaszd ki, kinek a kódját szeretnéd megjeleníteni. A másik készülékkel olvasd be.</p>
     <div class="people">
-      <article class="person"><h2>Koch Viktor</h2><div class="qr" id="qrViktor"></div><p class="hint">Személyes QR-kód</p></article>
-      <article class="person"><h2>Koch László</h2><div class="qr" id="qrLaszlo"></div><p class="hint">Személyes QR-kód</p></article>
+      <article class="person" style="grid-column:1/-1">
+        <h2>Koch László</h2>
+        <div class="qr" id="qrLaszlo"></div>
+        <p class="hint">Személyes QR-kód</p>
+      </article>
     </div>
   </section>
   <section class="panel hidden" id="scanPanel">
@@ -97,13 +100,12 @@ function makeQr(elementId, value){
   const target=document.getElementById(elementId);
   try {
     if(typeof window.QRCode!=="function") throw new Error("A QR-kód könyvtár nem töltődött be.");
-    new QRCode(target,{text:value,width:260,height:260,correctLevel:QRCode.CorrectLevel.H});
+    new QRCode(target,{text:value,width:420,height:420,correctLevel:QRCode.CorrectLevel.H});
   } catch(e) {
     target.textContent="A QR-kód most nem tölthető be. Frissítsd az oldalt.";
     console.error(e);
   }
 }
-makeQr("qrViktor","KOCH-BELEPTETO|v1|VIKTOR");
 makeQr("qrLaszlo","KOCH-BELEPTETO|v1|LASZLO");
 
 const codes = {
