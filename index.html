@@ -148,7 +148,26 @@ async function startCamera(){
   if(typeof window.Html5Qrcode!=="function"){setStatus("A kamerás beolvasó könyvtár nem töltődött be. Frissítsd az oldalt.",false);return;}
   try{
     if(!scanner)scanner=new Html5Qrcode("reader");
-    await scanner.start({facingMode:"environment"},{fps:15,qrbox:(viewfinderWidth,viewfinderHeight)=>{const size=Math.floor(Math.min(viewfinderWidth,viewfinderHeight,360)*0.82);return {width:size,height:size};},aspectRatio:1.0,disableFlip:false,experimentalFeatures:{useBarCodeDetectorIfSupported:true}},onScan,()=>{});
+    const cameraConfig = {facingMode:{ideal:"environment"}};
+    const scanConfig = {
+      fps:20,
+      qrbox:(viewfinderWidth,viewfinderHeight)=>{
+        const size=Math.floor(Math.min(viewfinderWidth,viewfinderHeight)*0.92);
+        return {width:size,height:size};
+      },
+      aspectRatio:1.0,
+      disableFlip:false,
+      videoConstraints:{ facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080} },
+      experimentalFeatures:{useBarCodeDetectorIfSupported:true}
+    };
+    await scanner.start(cameraConfig,scanConfig,onScan,()=>{});
+    try {
+      const capabilities = scanner.getRunningTrackCameraCapabilities();
+      if (capabilities && capabilities.zoomFeature && capabilities.zoomFeature().isSupported()) {
+        const zoom = capabilities.zoomFeature();
+        await scanner.applyVideoConstraints({advanced:[{zoom:Math.min(2,zoom.max())}]});
+      }
+    } catch (zoomError) { console.log("Optikai nagyítás nem érhető el ezen a kamerán.",zoomError); }
     setStatus("Kamera aktív. Tartsd a QR-kódot a keret közepére, jó fényben, és próbáld mozdulatlanul tartani a telefont.",true);
   }catch(e){
     setStatus("Nem sikerült elindítani a kamerát. Engedélyezd a kamera használatát a böngészőben.",false);
