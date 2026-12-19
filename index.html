@@ -69,6 +69,7 @@
     <div id="adminLogs" class="hidden">
       <h3>Belépési napló</h3>
       <div id="logList"></div>
+      <button class="bad" id="deleteAllLogs">Összes naplóbejegyzés törlése</button>
       <button class="secondary" id="adminLogout">Kilépés</button>
     </div>
   </section>
@@ -248,18 +249,55 @@ document.getElementById("adminLoginButton").onclick=async()=>{
     const list=document.getElementById("logList");
     list.replaceChildren();
     if(!result.logs || !result.logs.length)list.textContent="Még nincs belépési esemény.";
-    for(const log of (result.logs||[])){
-      const item=document.createElement("div");
-      item.className="status";
-      const date=new Date(log.scanned_at).toLocaleString("hu-HU");
-      item.textContent=date+" · "+log.person_name+" · "+(log.device_label||"Névtelen készülék")+" · "+(log.success?"Sikeres":"Sikertelen");
-      list.appendChild(item);
-    }
+    renderLogs(result.logs||[]);
   }catch(error){
     adminStatus.className="status bad";
     adminStatus.textContent=error.message||"Hiba történt.";
   }
 };
+
+function renderLogs(logs){
+  const list=document.getElementById("logList");
+  list.replaceChildren();
+  if(!logs.length){list.textContent="Még nincs belépési esemény.";return;}
+  for(const log of logs){
+    const item=document.createElement("div");
+    item.className="status";
+    const date=new Date(log.scanned_at).toLocaleString("hu-HU");
+    item.textContent=date+" · "+log.person_name+" · "+(log.device_label||"Névtelen készülék")+" · "+(log.success?"Sikeres":"Sikertelen");
+    list.appendChild(item);
+  }
+}
+document.getElementById("deleteAllLogs").onclick=async()=>{
+  const confirmed=window.confirm("Biztosan törlöd az ÖSSZES belépési naplóbejegyzést? Ez a művelet nem vonható vissza.");
+  if(!confirmed)return;
+  const pin=document.getElementById("adminPin").value;
+  const typedPin=pin || window.prompt("A törlés megerősítéséhez add meg az admin PIN-kódot:");
+  if(!typedPin)return;
+  const button=document.getElementById("deleteAllLogs");
+  button.disabled=true;
+  button.textContent="Törlés folyamatban...";
+  try{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/admin-entry-logs",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"x-admin-pin":typedPin},
+      body:JSON.stringify({action:"delete_all"})
+    });
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"A napló törlése nem sikerült.");
+    renderLogs([]);
+    const msg=document.createElement("div");
+    msg.className="status ok";
+    msg.textContent="Az összes naplóbejegyzés törölve lett ("+(result.deleted_count??0)+" db).";
+    document.getElementById("logList").appendChild(msg);
+  }catch(error){
+    window.alert(error.message||"Hiba történt a törléskor.");
+  }finally{
+    button.disabled=false;
+    button.textContent="Összes naplóbejegyzés törlése";
+  }
+};
+
 document.getElementById("adminLogout").onclick=()=>{
   document.getElementById("adminLogs").classList.add("hidden");
   document.getElementById("adminLogin").classList.remove("hidden");
