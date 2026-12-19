@@ -102,12 +102,12 @@ function makeQr(elementId, value){
     console.error(e);
   }
 }
-makeQr("qrViktor","KOCH-BELEPTETO|v1|Koch Viktor");
-makeQr("qrLaszlo","KOCH-BELEPTETO|v1|Koch László");
+makeQr("qrViktor","KOCH-BELEPTETO|v1|VIKTOR");
+makeQr("qrLaszlo","KOCH-BELEPTETO|v1|LASZLO");
 
 const codes = {
-  "KOCH-BELEPTETO|v1|Koch Viktor":"Koch Viktor",
-  "KOCH-BELEPTETO|v1|Koch László":"Koch László"
+  "KOCH-BELEPTETO|v1|VIKTOR":"Koch Viktor",
+  "KOCH-BELEPTETO|v1|LASZLO":"Koch László"
 };
 let locked=false;
 const statusBox=document.getElementById("status");
