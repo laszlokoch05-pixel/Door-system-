@@ -27,6 +27,7 @@
   <nav class="tabs">
     <button id="showQr">QR-kód megjelenítése</button>
     <button class="secondary" id="showScan">QR-kód beolvasása</button>
+    <button class="secondary" id="showAdmin">Adminisztráció</button>
   </nav>
   <section class="panel" id="qrPanel">
     <h2>Állandó belépőkód</h2>
@@ -48,7 +49,18 @@
   </section>
   <section class="panel hidden" id="adminPanel">
     <h2>Adminisztráció</h2>
-    <p class="hint">Az adminfelületet külön, Koch Lászlóhoz kötött belépéssel védjük. Ez a rész a jogosultság beállítása után kapcsolható be.</p>
+    <p class="hint">Koch László adminisztrációja</p>
+    <div id="adminLogin">
+      <label for="adminPin">PIN-kód</label>
+      <input id="adminPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="PIN-kód">
+      <button id="adminLoginButton">Belépés</button>
+      <div class="status hidden" id="adminStatus"></div>
+    </div>
+    <div id="adminLogs" class="hidden">
+      <h3>Belépési napló</h3>
+      <div id="logList"></div>
+      <button class="secondary" id="adminLogout">Kilépés</button>
+    </div>
   </section>
 </main>
 <footer>Koch Beléptető · Külön projekt</footer>
@@ -65,9 +77,12 @@ const codes = {
 };
 new QRCode(document.getElementById("qrViktor"),{text:"KOCH-BELEPTETO|v1|Koch Viktor",width:190,height:190});
 new QRCode(document.getElementById("qrLaszlo"),{text:"KOCH-BELEPTETO|v1|Koch László",width:190,height:190});
-const qrPanel=document.getElementById("qrPanel"), scanPanel=document.getElementById("scanPanel");
-document.getElementById("showQr").onclick=()=>{qrPanel.classList.remove("hidden");scanPanel.classList.add("hidden");stopCamera();};
-document.getElementById("showScan").onclick=()=>{scanPanel.classList.remove("hidden");qrPanel.classList.add("hidden");};
+const qrPanel=document.getElementById("qrPanel"), scanPanel=document.getElementById("scanPanel"), adminPanel=document.getElementById("adminPanel");
+const hidePanels=()=>{qrPanel.classList.add("hidden");scanPanel.classList.add("hidden");adminPanel.classList.add("hidden");};
+document.getElementById("showAdmin").onclick=()=>{hidePanels();adminPanel.classList.remove("hidden");stopCamera();};
+document.getElementById("showQr").onclick=()=>{hidePanels();qrPanel.classList.remove("hidden");stopCamera();};
+document.getElementById("showScan").onclick=()=>{hidePanels();scanPanel.classList.remove("hidden");};
+
 let scanner=null, locked=false;
 const statusBox=document.getElementById("status");
 function say(text){if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="hu-HU";u.rate=.92;window.speechSynthesis.speak(u);}
@@ -96,5 +111,45 @@ async function startCamera(){
 async function stopCamera(){if(scanner&&scanner.isScanning){try{await scanner.stop();}catch(e){}}}
 document.getElementById("startScan").onclick=startCamera;
 document.getElementById("stopScan").onclick=stopCamera;
+
+const adminStatus=document.getElementById("adminStatus");
+document.getElementById("adminLoginButton").onclick=async()=>{
+  const pin=document.getElementById("adminPin").value;
+  adminStatus.classList.remove("hidden");
+  adminStatus.className="status";
+  adminStatus.textContent="Ellenőrzés...";
+  try{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/admin-entry-logs",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"x-admin-pin":pin},
+      body:JSON.stringify({})
+    });
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"A belépés nem sikerült.");
+    document.getElementById("adminLogin").classList.add("hidden");
+    document.getElementById("adminLogs").classList.remove("hidden");
+    document.getElementById("adminPin").value="";
+    const list=document.getElementById("logList");
+    list.replaceChildren();
+    if(!result.logs.length){list.textContent="Még nincs belépési esemény.";}
+    for(const log of result.logs){
+      const item=document.createElement("div");
+      item.className="status";
+      const date=new Date(log.scanned_at).toLocaleString("hu-HU");
+      item.textContent=date+" · "+log.person_name+" · "+(log.device_label||"Névtelen készülék")+" · "+(log.success?"Sikeres":"Sikertelen");
+      list.appendChild(item);
+    }
+  }catch(error){
+    adminStatus.className="status bad";
+    adminStatus.textContent=error.message;
+  }
+};
+document.getElementById("adminLogout").onclick=()=>{
+  document.getElementById("adminLogs").classList.add("hidden");
+  document.getElementById("adminLogin").classList.remove("hidden");
+  document.getElementById("adminPin").value="";
+  adminStatus.classList.add("hidden");
+};
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
 </script>
 </body></html>
