@@ -61,6 +61,8 @@
     </div>
     <div id="adminLogs" class="hidden">
       <h3>Belépési napló</h3>
+      <p class="hint" id="adminLastUpdated">Automatikus frissítés 5 másodpercenként.</p>
+      <button id="refreshAdminLogs">Frissítés most</button>
       <div id="logList"></div>
       <button class="bad" id="deleteAllLogs">Összes naplóbejegyzés törlése</button>
       <button class="secondary" id="adminLogout">Kilépés</button>
@@ -181,6 +183,30 @@ document.getElementById("stopScan").onclick=stopCamera;
 
 
 const adminStatus=document.getElementById("adminStatus");
+let adminSessionPin="";
+let adminRefreshTimer=null;
+
+async function refreshAdminLogs(silent=false){
+  if(!adminSessionPin)return;
+  try{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/admin-entry-logs",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"x-admin-pin":adminSessionPin},
+      body:JSON.stringify({})
+    });
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"A napló frissítése nem sikerült.");
+    renderLogs(result.logs||[]);
+    document.getElementById("adminLastUpdated").textContent="Utoljára frissítve: "+new Date().toLocaleTimeString("hu-HU")+" · Automatikus frissítés 5 másodpercenként.";
+  }catch(error){
+    if(!silent){
+      adminStatus.className="status bad";
+      adminStatus.textContent=error.message||"A napló frissítése nem sikerült.";
+      adminStatus.classList.remove("hidden");
+    }
+  }
+}
+
 document.getElementById("adminLoginButton").onclick=async()=>{
   const pin=document.getElementById("adminPin").value;
   adminStatus.classList.remove("hidden");
@@ -194,13 +220,14 @@ document.getElementById("adminLoginButton").onclick=async()=>{
     });
     const result=await response.json();
     if(!response.ok)throw new Error(result.error||"A belépés nem sikerült.");
+    adminSessionPin=pin;
     document.getElementById("adminLogin").classList.add("hidden");
     document.getElementById("adminLogs").classList.remove("hidden");
     document.getElementById("adminPin").value="";
-    const list=document.getElementById("logList");
-    list.replaceChildren();
-    if(!result.logs || !result.logs.length)list.textContent="Még nincs belépési esemény.";
     renderLogs(result.logs||[]);
+    document.getElementById("adminLastUpdated").textContent="Utoljára frissítve: "+new Date().toLocaleTimeString("hu-HU")+" · Automatikus frissítés 5 másodpercenként.";
+    if(adminRefreshTimer)clearInterval(adminRefreshTimer);
+    adminRefreshTimer=setInterval(()=>refreshAdminLogs(true),5000);
   }catch(error){
     adminStatus.className="status bad";
     adminStatus.textContent=error.message||"Hiba történt.";
@@ -219,12 +246,12 @@ function renderLogs(logs){
     list.appendChild(item);
   }
 }
+document.getElementById("refreshAdminLogs").onclick=()=>refreshAdminLogs(false);
 document.getElementById("deleteAllLogs").onclick=async()=>{
   const confirmed=window.confirm("Biztosan törlöd az ÖSSZES belépési naplóbejegyzést? Ez a művelet nem vonható vissza.");
   if(!confirmed)return;
-  const pin=document.getElementById("adminPin").value;
-  const typedPin=pin || window.prompt("A törlés megerősítéséhez add meg az admin PIN-kódot:");
-  if(!typedPin)return;
+  const typedPin=adminSessionPin;
+  if(!typedPin){window.alert("Jelentkezz be újra az adminisztrációba.");return;}
   const button=document.getElementById("deleteAllLogs");
   button.disabled=true;
   button.textContent="Törlés folyamatban...";
@@ -241,6 +268,7 @@ document.getElementById("deleteAllLogs").onclick=async()=>{
     msg.className="status ok";
     msg.textContent="Az összes naplóbejegyzés törölve lett ("+(result.deleted_count??0)+" db).";
     document.getElementById("logList").appendChild(msg);
+    document.getElementById("adminLastUpdated").textContent="Utoljára frissítve: "+new Date().toLocaleTimeString("hu-HU");
   }catch(error){
     window.alert(error.message||"Hiba történt a törléskor.");
   }finally{
@@ -250,6 +278,8 @@ document.getElementById("deleteAllLogs").onclick=async()=>{
 };
 
 document.getElementById("adminLogout").onclick=()=>{
+  if(adminRefreshTimer){clearInterval(adminRefreshTimer);adminRefreshTimer=null;}
+  adminSessionPin="";
   document.getElementById("adminLogs").classList.add("hidden");
   document.getElementById("adminLogin").classList.remove("hidden");
   document.getElementById("adminPin").value="";
