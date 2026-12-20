@@ -33,7 +33,12 @@
     <h2>Állandó belépőkód</h2>
     <p class="hint">Válaszd ki, kinek a kódját szeretnéd megjeleníteni. A másik készülékkel olvasd be.</p>
     <div class="people">
-      <article class="person" style="grid-column:1/-1">
+      <article class="person">
+        <h2>Koch Viktor</h2>
+        <div class="qr" id="qrViktor"></div>
+        <p class="hint">Személyes QR-kód</p>
+      </article>
+      <article class="person">
         <h2>Koch László</h2>
         <div class="qr" id="qrLaszlo"></div>
         <p class="hint">Személyes QR-kód</p>
@@ -108,6 +113,7 @@ function makeQr(elementId, value){
     console.error(e);
   }
 }
+makeQr("qrViktor","KOCH-BELEPTETO|v1|VIKTOR");
 makeQr("qrLaszlo","KOCH-BELEPTETO|v1|LASZLO");
 
 const codes = {
