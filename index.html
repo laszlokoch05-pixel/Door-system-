@@ -43,6 +43,11 @@
         <div class="qr" id="qrViktor"></div>
         <p class="hint">Személyes QR-kód</p>
       </article>
+      <article class="person">
+        <h2>Koch Szabó Lili</h2>
+        <div class="qr" id="qrLili"></div>
+        <p class="hint">Személyes QR-kód</p>
+      </article>
     </div>
   </section>
   <section class="panel hidden" id="scanPanel">
@@ -115,10 +120,12 @@ function makeQr(elementId, value){
 }
 makeQr("qrViktor","KOCH-BELEPTETO|v1|VIKTOR");
 makeQr("qrLaszlo","KOCH-BELEPTETO|v1|LASZLO");
+makeQr("qrLili","KOCH-BELEPTETO|v1|LILI");
 
 const codes = {
   "KOCH-BELEPTETO|v1|VIKTOR":"Koch Viktor",
-  "KOCH-BELEPTETO|v1|LASZLO":"Koch László"
+  "KOCH-BELEPTETO|v1|LASZLO":"Koch László",
+  "KOCH-BELEPTETO|v1|LILI":"Koch Szabó Lili"
 };
 let locked=false;
 const statusBox=document.getElementById("status");
